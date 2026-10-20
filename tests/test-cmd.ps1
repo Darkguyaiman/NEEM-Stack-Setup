@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 
@@ -13,6 +13,11 @@ foreach ($launcher in $launchers) {
     Assert-Equal 0 $result.ExitCode "$launcher forwards a successful exit code"
     Assert-True $result.Output.Contains('NEEM Stack Setup v') "$launcher reaches the PowerShell entry point"
     Assert-True $result.Output.Contains('-CreateGlobalDatabaseUser') "$launcher preserves command arguments"
+    if (Get-Command node -ErrorAction SilentlyContinue) {
+        $runtimeResult = Invoke-TestProcess $cmdExe ('/d /c ""' + $fullPath + '" persist --help"') $root
+        Assert-Equal 0 $runtimeResult.ExitCode "$launcher forwards persistent commands"
+        Assert-True $runtimeResult.Output.Contains('persist add --file') "$launcher preserves runtime help arguments"
+    }
 }
 
 $rootAlias = Get-Content (Join-Path $root 'neem.cmd') -Raw

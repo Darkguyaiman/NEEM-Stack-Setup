@@ -51,13 +51,16 @@ if [[ -t 1 && (-n "${WT_SESSION:-}" || -n "${TERM_PROGRAM:-}" ||
 fi
 
 
-for module in core packages web health mysql menu; do
+for module in core packages web health mysql runtime menu; do
   # shellcheck source=/dev/null
   source "$PLATFORM_DIR/modules/$module.sh"
 done
 
 main() {
   local action="menu"
+  case "${1:-}" in
+    persist|notify|service|maintenance|logs) neem_runtime "$@"; return ;;
+  esac
   while (($#)); do
     case "$1" in
       --dry-run) DRY_RUN=1 ;; --health) action="health" ;; --backup) action="backup" ;;

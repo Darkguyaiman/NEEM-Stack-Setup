@@ -28,4 +28,11 @@ Run-Suite 'Bash behavior' {
     & $bash (Join-Path $PSScriptRoot 'test-unix.sh')
 }
 
-Write-Host "`nAll NEEM test suites passed." -ForegroundColor Green
+if (Get-Command node -ErrorAction SilentlyContinue) {
+    Run-Suite 'Persistent processes and Telegram' {
+        & node --test (Join-Path $root 'runtime/test/*.test.mjs')
+    }
+} else {
+    Write-Host 'Node.js unavailable; runtime suite requires Node.js 22.18+.'
+}
+Write-Host "`nAll available NEEM test suites passed." -ForegroundColor Green

@@ -19,7 +19,9 @@ param(
     [switch]$ListDatabaseUsers,
     [switch]$Update,
     [switch]$Help,
-    [switch]$NoElevate
+    [switch]$NoElevate,
+    [Parameter(Position=0, ValueFromRemainingArguments=$true)]
+    [string[]]$RuntimeArguments
 )
 
 $ErrorActionPreference = 'Stop'
@@ -58,11 +60,22 @@ $moduleRoot = Join-Path $script:PlatformRoot 'modules'
     'Health.ps1'
     'MySQL.ps1'
     'Components.ps1'
+    'Runtime.ps1'
     'Menu.ps1'
 ) | ForEach-Object {
     . (Join-Path $moduleRoot $_)
 }
 
+if ($RuntimeArguments) {
+    if ($RuntimeArguments[0] -notin @('persist','notify','service','maintenance','logs')) {
+        if ($RuntimeArguments[0] -match '^-[A-Za-z]{1,32}$') { Write-Error "Unknown option: $($RuntimeArguments[0])" }
+        else { Write-Error 'Unknown Neem command.' }
+        exit 1
+    }
+    if ($Help) { $RuntimeArguments += '--help' }
+    try { Invoke-NEEMRuntime -CommandArguments $RuntimeArguments; exit 0 }
+    catch { Write-Theme -Text "[x] $($_.Exception.Message)" -Role Accent; exit 1 }
+}
 if ($Help) { Show-Usage; exit 0 }
 if ($Update) {
     try { Update-NEEM; exit 0 }

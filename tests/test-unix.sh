@@ -45,7 +45,7 @@ assert_contains() {
 printf 'Bash suite\n'
 
 mapfile -t shell_files < <(find "$PROJECT_ROOT/linux" -type f -name '*.sh' | sort)
-assert_equal 7 "${#shell_files[@]}" 'one entry point and six focused Bash modules are present'
+assert_equal 8 "${#shell_files[@]}" 'one entry point and seven focused Bash modules are present'
 bash -n "$PROJECT_ROOT/neem.sh" "${shell_files[@]}"
 pass 'all Bash entry points and modules parse successfully'
 
@@ -60,6 +60,10 @@ fi
 # shellcheck source=../linux/neem.sh
 source "$PROJECT_ROOT/linux/neem.sh"
 pass 'platform entry point can be sourced safely for unit tests'
+if command -v node >/dev/null 2>&1; then
+  runtime_help=$(bash "$PROJECT_ROOT/neem.sh" persist --help)
+  assert_contains "$runtime_help" 'persist add --file' 'root Bash launcher forwards runtime commands and help'
+fi
 
 for function_name in info run root_run detect_platform update_neem package_install \
   component_workflow valid_domain valid_port write_nginx_config health_check \
@@ -521,5 +525,42 @@ pass 'backup download address is detected automatically with fallbacks'
   [[ -f "$fixture/dump.sql" && ! -e "$fixture/failed.sql.gz.partial" ]] || fail 'failed compression lost SQL or left incomplete archive'
 )
 pass 'gzip backups roundtrip and retain SQL on failure'
+
+(
+  clear() { :; }; show_brand() { :; }; rule() { :; }
+  read_neem_menu_key() {
+    ((${#keys[@]} > key_index)) || fail 'runtime menu consumed too many keys'
+    NEEM_MENU_KEY=${keys[key_index]}; key_index=$((key_index + 1))
+  }
+  options=(list 'List saved apps' 'View status.' add 'Save app' 'Save config.' return 'Return to main menu' 'Go back.')
+  keys=(down select); key_index=0
+  select_neem_runtime_action TEST list "${options[@]}" >/dev/null
+  assert_equal add "$NEEM_RUNTIME_ACTION" 'runtime menu uses Down and Enter to select an action'
+  keys=(up select); key_index=0
+  select_neem_runtime_action TEST list "${options[@]}" >/dev/null
+  assert_equal return "$NEEM_RUNTIME_ACTION" 'runtime menu wraps Up to the visible return item'
+  keys=(back); key_index=0
+  select_neem_runtime_action TEST add "${options[@]}" >/dev/null
+  assert_equal return "$NEEM_RUNTIME_ACTION" 'Escape returns without choosing the highlighted action'
+  keys=(select); key_index=0
+  select_neem_runtime_action TEST add "${options[@]}" >/dev/null
+  assert_equal add "$NEEM_RUNTIME_ACTION" 'runtime menu preserves the previous highlight'
+  visits=0; calls=''; pauses=0
+  select_neem_runtime_action() {
+    visits=$((visits + 1))
+    if ((visits == 1)); then NEEM_RUNTIME_ACTION=status; else NEEM_RUNTIME_ACTION=return; fi
+  }
+  neem_runtime() { calls="$*"; return 1; }
+  pause() { pauses=$((pauses + 1)); }
+  telegram_alert_guide
+  assert_equal 'notify telegram status' "$calls" 'Telegram menu dispatches the selected action'
+  assert_equal 2 "$visits" 'Telegram menu stays open after an action fails'
+  assert_equal 1 "$pauses" 'Escape adds no extra continue prompt'
+  visits=0; calls=''; pauses=0
+  persistent_process_guide
+  assert_equal 'service status' "$calls" 'persistent menu dispatches boot service status'
+  assert_equal 2 "$visits" 'persistent menu stays open until return is selected'
+)
+pass 'runtime submenus support arrows, Escape, retained focus and in-menu recovery'
 
 printf '\nBash suite passed (%d assertions).\n' "$TEST_COUNT"

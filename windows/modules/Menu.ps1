@@ -11,6 +11,8 @@
         [pscustomobject]@{ Id='dbuser'; Label='Manage MySQL users'; Hint='Create database users or view every account on the server.' }
         [pscustomobject]@{ Id='health'; Label='Inspect stack health'; Hint='See what is installed and validate Nginx.' }
         [pscustomobject]@{ Id='creator'; Label='Creator and support'; Hint='View Mohamed Aiman''s links and ASCII portrait.' }
+        [pscustomobject]@{ Id='persistent'; Label='Persistent processes'; Hint='Save apps in Neem and recover them automatically.' }
+        [pscustomobject]@{ Id='telegram'; Label='Telegram alerts'; Hint='Set up secure app failure and recovery notifications.' }
         [pscustomobject]@{ Id='exit'; Label='Exit NEEM'; Hint='Return to your terminal.' }
     )
 }
@@ -67,6 +69,8 @@ function Show-MainMenu {
                 'dbuser' { Show-MySQLUserManager; $pauseAfterAction = $false }
                 'health' { Show-Health }
                 'creator' { Show-CreatorCard; $pauseAfterAction = $false }
+                'persistent' { Show-PersistentProcessManager; $pauseAfterAction = $false }
+                'telegram' { Show-TelegramAlertManager; $pauseAfterAction = $false }
                 'exit' { Write-Host 'Goodbye.'; return }
             }
         } catch {
@@ -82,6 +86,7 @@ NEEM Stack Setup v$script:Version
 
 Usage: .\neem.ps1 [-DryRun] [-Health] [-Backup] [-CreateDatabaseUser]
                    [-CreateGlobalDatabaseUser] [-ListDatabaseUsers] [-Update] [-Help]
+       neem persist|notify|service|maintenance|logs (use persist --help for commands)
 
 Without options, launches the interactive terminal menu.
   -DryRun  Print package and service commands without running them

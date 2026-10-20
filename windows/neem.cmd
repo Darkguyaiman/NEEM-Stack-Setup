@@ -11,6 +11,11 @@ if /i "%~1"=="-CreateGlobalDatabaseUser" goto run_neem
 if /i "%~1"=="-ListDatabaseUsers" goto run_neem
 if /i "%~1"=="-Update" goto run_neem
 if /i "%~1"=="--update" goto run_neem
+if /i "%~1"=="persist" goto run_neem
+if /i "%~1"=="notify" goto run_neem
+if /i "%~1"=="service" goto run_neem
+if /i "%~1"=="maintenance" goto run_neem
+if /i "%~1"=="logs" goto run_neem
 
 fltmc >nul 2>&1
 if errorlevel 1 (

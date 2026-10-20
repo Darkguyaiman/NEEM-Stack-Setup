@@ -65,6 +65,8 @@ They avoid installation, elevation, and system-configuration operations.
 | Remove components | Shows only detected components and asks for confirmation before removal. |
 | Install complete stack | Installs only the missing parts of the recommended stack. |
 | Configure PM2 startup | Helps restore managed Node.js applications after a restart. |
+| Persistent processes | Keeps encrypted process configurations in project-local SQLite and restores missing or stopped apps. |
+| Telegram alerts | Sends allowlisted failure/recovery notifications through a durable, independent queue. |
 | Connect a domain | Creates and validates an Nginx reverse proxy for a selected PM2 application. |
 | Enable HTTPS | Uses Certbot on Linux/macOS or win-acme on Windows. |
 | Configure Cloudflare Tunnel | Installs `cloudflared`, starts temporary Quick Tunnels, or guides a production tunnel service setup. |
@@ -288,7 +290,7 @@ and is included in the complete Windows stack.
    pm2 start npm --name my-app -- start
    ```
 
-3. Choose **Configure PM2 startup**, then follow the command PM2 prints.
+3. Run `neem persist add my-app`, then `neem service install` for Neem-managed recovery.
 4. Point the domain's DNS `A` record to the server's public IPv4 address.
 5. Choose **Connect a domain to a PM2 app**.
 6. Select the PM2 process, enter its local port, and confirm the domain.
@@ -344,6 +346,35 @@ If NEEM finds a managed service created before tunnel tracking was added, it
 offers a one-time metadata import for the hostname, port, and publication time.
 
 ## Command-line options
+
+Persistent processes and Telegram alerts are CLI-only features shared by all
+three operating systems. They require Node.js **22.18 or newer** and a global
+PM2 installation; existing setup commands still launch without Node.js.
+No npm dependency installation is needed for the shared runtime.
+
+```text
+neem persist add my-app
+neem persist list
+neem service install
+neem notify telegram setup
+```
+
+The **Persistent processes** and **Telegram alerts** terminal menu entries expose
+the common actions. Direct commands work through `neem`, `neem-stack`,
+`./neem.sh`, or `.\neem.ps1`. Run `neem persist --help` for the full command list.
+The old **Configure PM2 startup** workflow remains available for compatibility;
+Neem persistence does not use its dump file or `pm2 resurrect`.
+
+Runtime data is created automatically in **`.neem/` inside this project**,
+including `neem.sqlite`, encrypted credentials, five rotating encrypted process
+backups, and rotating structured logs. Git ignores this entire folder. SQLite
+transactions, WAL journaling and full synchronization protect committed writes;
+Git ignoring prevents accidental commits, not disk corruption. Keep the checkout
+on a local disk, retain the runtime directory across upgrades, and back it up
+securely. Do not delete `.neem/` when updating Neem.
+
+Read the [command reference and security/recovery guide](docs/persistence-and-alerts.md)
+and the [manual cross-platform reboot checklist](docs/reboot-checklist.md).
 
 ```text
 ./neem.sh --dry-run       # preview package/privileged commands

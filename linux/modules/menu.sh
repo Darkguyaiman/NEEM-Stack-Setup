@@ -1,7 +1,7 @@
 # Main command palette, action dispatch, and command-line usage.
-MENU_IDS=(install remove complete app startup domain ssl tunnel backup dbuser health creator exit)
-MENU_LABELS=("Install components" "Remove components" "Install complete stack" "Start an app with PM2" "Configure PM2 startup" "Connect a domain" "Enable HTTPS" "Configure Cloudflare Tunnel" "Back up a MySQL database" "Manage MySQL users" "Inspect stack health" "Creator and support" "Exit NEEM")
-MENU_HINTS=("Choose one or several tools for this machine." "Select installed tools you no longer need." "Install Node.js, PM2, MySQL, Nginx and utilities." "Guided app setup: port, environment and process settings." "Restore your Node.js apps after a restart." "Route a hostname through Nginx to a PM2 app." "Request and renew a free TLS certificate." "Publish a local app without opening inbound ports." "Create a portable, validated SQL dump and get download commands." "Create database users or view every account on the server." "See what is installed and validate Nginx." "View Mohamed Aiman's links and ASCII portrait." "Return to your terminal.")
+MENU_IDS=(install remove complete app startup domain ssl tunnel backup dbuser health creator persistent telegram exit)
+MENU_LABELS=("Install components" "Remove components" "Install complete stack" "Start an app with PM2" "Configure PM2 startup" "Connect a domain" "Enable HTTPS" "Configure Cloudflare Tunnel" "Back up a MySQL database" "Manage MySQL users" "Inspect stack health" "Creator and support" "Persistent processes" "Telegram alerts" "Exit NEEM")
+MENU_HINTS=("Choose one or several tools for this machine." "Select installed tools you no longer need." "Install Node.js, PM2, MySQL, Nginx and utilities." "Guided app setup: port, environment and process settings." "Legacy PM2 dump-based startup registration." "Route a hostname through Nginx to a PM2 app." "Request and renew a free TLS certificate." "Publish a local app without opening inbound ports." "Create a portable, validated SQL dump and get download commands." "Create database users or view every account on the server." "See what is installed and validate Nginx." "View Mohamed Aiman's links and ASCII portrait." "Save apps in Neem and recover them automatically." "Set up secure app failure and recovery notifications." "Return to your terminal.")
 MAIN_ACTION=""
 
 select_main_action() {
@@ -68,6 +68,8 @@ main_menu() {
       dbuser) mysql_user_guide ;;
       health) health_check; pause ;;
       creator) show_creator ;;
+      persistent) persistent_process_guide || true ;;
+      telegram) telegram_alert_guide || true ;;
       exit) printf 'Goodbye.\n'; return ;;
     esac
   done
@@ -79,6 +81,7 @@ NEEM Stack Setup v$VERSION
 
 Usage: ./neem.sh [--dry-run] [--health] [--backup] [--create-db-user]
                  [--create-global-db-user] [--list-db-users] [--update] [--help]
+       neem persist|notify|service|maintenance|logs (use persist --help for commands)
 
 Without options, launches the interactive terminal menu.
   --dry-run  Print privileged/package commands without running them

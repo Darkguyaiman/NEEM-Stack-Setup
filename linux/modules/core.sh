@@ -3,7 +3,7 @@ info() { printf '%s[i]%s %s\n' "$BLUE" "$RESET" "$*"; }
 ok() { printf '%s[ok]%s %s\n' "$GREEN" "$RESET" "$*"; }
 warn() { printf '%s!%s %s\n' "$YELLOW" "$RESET" "$*" >&2; }
 die() { printf '%s[error]%s %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
-pause() { [[ $DRY_RUN -eq 1 ]] || read -r -p "Press Enter to continue..." _; }
+pause() { [[ $DRY_RUN -eq 1 ]] || read -r -p "${1:-Press Enter to continue...}" _; }
 
 hyperlink() {
   local label=$1 url=$2 prefix=${3:-"  "}

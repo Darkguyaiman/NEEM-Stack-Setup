@@ -6,7 +6,7 @@ Write-Host 'Windows PowerShell suite'
 
 $entry = Join-Path $root 'windows\neem.ps1'
 $modules = @(Get-ChildItem (Join-Path $root 'windows\modules') -Filter '*.ps1' | Sort-Object Name)
-Assert-Equal 7 $modules.Count 'seven focused PowerShell modules are present'
+Assert-Equal 8 $modules.Count 'eight focused PowerShell modules are present'
 
 foreach ($file in @((Get-Item $entry)) + $modules) {
     $errors = $null
@@ -15,7 +15,7 @@ foreach ($file in @((Get-Item $entry)) + $modules) {
     Assert-Equal 0 $errors.Count "$($file.Name) parses successfully"
 }
 
-$expectedModules = @('Core.ps1','Packages.ps1','Web.ps1','Health.ps1','MySQL.ps1','Components.ps1','Menu.ps1')
+$expectedModules = @('Core.ps1','Packages.ps1','Web.ps1','Health.ps1','MySQL.ps1','Components.ps1','Runtime.ps1','Menu.ps1')
 $entryText = Get-Content $entry -Raw
 foreach ($moduleName in $expectedModules) {
     Assert-True $entryText.Contains("'$moduleName'") "entry point loads $moduleName"
@@ -63,6 +63,11 @@ foreach ($scriptPath in @('neem.ps1','windows\neem.ps1')) {
     Assert-Equal 0 $result.ExitCode "$scriptPath help exits successfully"
     Assert-True $result.Output.Contains("NEEM Stack Setup v$script:Version") "$scriptPath reads the shared version"
     Assert-True $result.Output.Contains('-Backup') "$scriptPath help includes backup commands"
+    if (Get-Command node -ErrorAction SilentlyContinue) {
+        $runtimeHelp = Invoke-TestProcess $powerShell "-NoLogo -NoProfile -ExecutionPolicy Bypass -File $quotedPath persist --help" $root
+        Assert-Equal 0 $runtimeHelp.ExitCode "$scriptPath forwards persistent commands without elevation"
+        Assert-True $runtimeHelp.Output.Contains('persist add --file') "$scriptPath preserves runtime help and command arguments"
+    }
 }
 
 $invalid = Invoke-TestProcess $powerShell ('-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $entry + '" -NotARealOption') $root
@@ -156,6 +161,57 @@ Assert-True $true 'release selection dry run works without network access'
         Remove-Item -LiteralPath $raw, $archive -Force -ErrorAction SilentlyContinue
         [IO.Directory]::Delete($fixture)
     }
+}
+
+& {
+    function Clear-Host {}
+    function Show-Brand {}
+    function Write-Rule {}
+    function Write-Theme {}
+    function Read-NEEMMenuKey {
+        if ($script:RuntimeKeys.Count -eq 0) { throw 'Runtime menu consumed too many keys.' }
+        return $script:RuntimeKeys.Dequeue()
+    }
+    $options = @(
+        [pscustomobject]@{ Id='list'; Label='List saved apps'; Hint='View status.' }
+        [pscustomobject]@{ Id='add'; Label='Save app'; Hint='Save config.' }
+        [pscustomobject]@{ Id='return'; Label='Return to main menu'; Hint='Go back.' }
+    )
+    $script:RuntimeKeys = [Collections.Generic.Queue[int]]::new()
+    @(40,13) | ForEach-Object { $script:RuntimeKeys.Enqueue($_) }
+    Assert-Equal 'add' (Select-NEEMRuntimeAction TEST $options list) 'runtime menu uses Down and Enter to select an action'
+    @(38,13) | ForEach-Object { $script:RuntimeKeys.Enqueue($_) }
+    Assert-Equal 'return' (Select-NEEMRuntimeAction TEST $options list) 'runtime menu wraps Up to the visible return item'
+    $script:RuntimeKeys.Enqueue(27)
+    Assert-Equal 'return' (Select-NEEMRuntimeAction TEST $options add) 'Escape returns without running the highlighted action'
+    $script:RuntimeKeys.Enqueue(13)
+    Assert-Equal 'add' (Select-NEEMRuntimeAction TEST $options add) 'runtime menu preserves the previous highlight'
+}
+& {
+    $script:RuntimeVisits = 0
+    $script:RuntimeCalls = @()
+    $script:RuntimePrompts = @()
+    $DryRun = $false
+    function Clear-Host {}
+    function Show-Brand {}
+    function Select-NEEMRuntimeAction {
+        param($Title, $Actions, $SelectedId)
+        $script:RuntimeVisits++
+        if ($script:RuntimeVisits -eq 1) { return 'status' }
+        Assert-Equal 'status' $SelectedId 'submenu remembers the completed action'
+        return 'return'
+    }
+    function Invoke-NEEMRuntime { param($CommandArguments); $script:RuntimeCalls += ($CommandArguments -join ' '); throw 'Simulated offline state' }
+    function Write-Warn {}
+    function Read-Host { param($Prompt); $script:RuntimePrompts += $Prompt; return '' }
+    Show-TelegramAlertManager
+    Assert-Equal 'notify telegram status' $script:RuntimeCalls[0] 'Telegram submenu dispatches its selected action'
+    Assert-Equal 2 $script:RuntimeVisits 'Telegram submenu remains open after an action fails'
+    Assert-Equal 1 $script:RuntimePrompts.Count 'Escape adds no extra continue prompt'
+    $script:RuntimeVisits = 0
+    Show-PersistentProcessManager
+    Assert-Equal 'service status' $script:RuntimeCalls[1] 'persistent submenu dispatches boot service status'
+    Assert-Equal 2 $script:RuntimeVisits 'persistent submenu stays open until return is selected'
 }
 
 Write-Host "`nWindows PowerShell suite passed ($script:TestCount assertions)." -ForegroundColor Green
