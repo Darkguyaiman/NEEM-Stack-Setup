@@ -149,6 +149,19 @@ node_metadata='[{"version":"v26.1.0","lts":false},{"version":"v24.9.0","lts":"Ex
 assert_equal '24.10.0' "$(printf '%s' "$node_metadata" | parse_production_metadata node)" 'Node parser excludes current and sorts numerically'
 mysql_metadata='<option value="26.7">26.7.0</option><option value="9.7">9.7.2 LTS</option><option value="8.4">8.4.11 LTS</option>'
 assert_equal '9.7.2' "$(printf '%s' "$mysql_metadata" | parse_production_metadata mysql)" 'MySQL parser requires an LTS label'
+mysql_metadata='<select id="version">
+  <option value="26.10" selected="selected">26.10.0.1</option>
+  <option value="9.7"
+    >9.7.4.1 LTS</option>
+  <option value="8.4">8.4.13.1 LTS</option>
+  <option value="9.7">9.7.4 LTS</option>
+  <option value="9.7">9.7.10.1 LTS</option>
+  <option value="10.0">10.0.0-rc LTS</option>
+</select>'
+assert_equal '9.7.10.1' "$(printf '%s' "$mysql_metadata" | parse_production_metadata mysql)" 'MySQL parser handles four-part patches and multiline options with numeric sorting'
+assert_true 'MySQL accepts four-part release metadata' valid_production_version mysql 9.7.4.1
+assert_false 'Node still rejects four-part release metadata' valid_production_version node 24.10.0.1
+assert_false 'MySQL rejects extra version segments' valid_production_version mysql 9.7.4.1.2
 nginx_metadata='<h4>Mainline version</h4>nginx-1.31.5.tar.gz<h4>Stable version</h4>nginx-1.30.4.tar.gz<h4>Legacy versions</h4>nginx-1.28.3.tar.gz'
 assert_equal '1.30.4' "$(printf '%s' "$nginx_metadata" | parse_production_metadata nginx)" 'Nginx parser excludes mainline and legacy'
 for component in node mysql nginx; do
@@ -178,6 +191,8 @@ assert_contains "$APT_VENDOR_LINE" 'https://deb.nodesource.com/node_24.x nodistr
 assert_contains "$APT_VENDOR_LINE" 'signed-by=/etc/apt/keyrings/neem-node.asc' 'repository trust is scoped to its signing key'
 apt_repository_spec mysql 9.7.2 ubuntu noble amd64 || fail 'MySQL repository plan failed'
 assert_contains "$APT_VENDOR_LINE" 'https://repo.mysql.com/apt/ubuntu noble mysql-9.7-lts' 'Ubuntu MySQL uses the selected LTS channel'
+apt_repository_spec mysql 9.7.4.1 ubuntu noble amd64 || fail 'four-part MySQL repository plan failed'
+assert_contains "$APT_VENDOR_LINE" 'https://repo.mysql.com/apt/ubuntu noble mysql-9.7-lts' 'four-part MySQL patch retains the major.minor repository channel'
 apt_repository_spec nginx 1.30.4 debian bookworm arm64 || fail 'Nginx repository plan failed'
 assert_contains "$APT_VENDOR_LINE" 'https://nginx.org/packages/debian bookworm nginx' 'Debian Nginx uses the stable repository'
 assert_false 'unknown distributions do not receive guessed repositories' apt_repository_spec node 24.21.0 unknown noble amd64
@@ -241,6 +256,24 @@ pass 'repository setup and refresh failure handling run without changing system 
   install_production_package node nodejs >/dev/null
 )
 pass 'production installer pins matching packages, rejects mismatches, and previews offline'
+
+(
+  DRY_RUN=0
+  PKG=apt
+  production_version() { printf '9.7.4.1\n'; }
+  apt-cache() { printf 'mysql-community-server | 1:9.7.4.1-1ubuntu24.04 | repository\n'; }
+  package_install() { printf 'INSTALL:%s\n' "$*"; }
+  result=$(install_production_package mysql mysql-community-server)
+  assert_contains "$result" 'INSTALL:mysql-community-server=1:9.7.4.1-1ubuntu24.04' 'APT pins the complete four-part MySQL patch and epoch'
+  PKG=brew
+  brew() {
+    [[ "$2" == --json=v2 && "$3" == mysql@9.7 ]] && { printf '{"formulae":[{"versions":{"stable":"9.7.4.1"}}]}'; return; }
+    [[ "$1" == --prefix && "$2" == mysql@9.7 ]] && { printf '/opt/homebrew/opt/mysql@9.7\n'; return; }
+    fail "unexpected brew arguments: $*"
+  }
+  result=$(install_production_package mysql mysql)
+  assert_contains "$result" 'INSTALL:mysql@9.7' 'Homebrew uses major.minor for a four-part MySQL patch'
+)
 
 (
   select_components() { SELECTED_COMPONENTS=(0 1 3); }

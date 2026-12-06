@@ -94,7 +94,7 @@ parse_production_metadata() {
         | sort_by(split(".") | map(tonumber)) | last // error("No LTS release found")'
       ;;
     mysql)
-      jq -erRs '[match("<option\\b[^>]*>\\s*([0-9]+\\.[0-9]+\\.[0-9]+)\\s+LTS\\s*</option>"; "g") | .captures[0].string]
+      jq -erRs '[match("<option\\b[^>]*>\\s*([0-9]+\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)\\s+LTS\\s*</option>"; "g") | .captures[0].string]
         | sort_by(split(".") | map(tonumber)) | last // error("No MySQL LTS release found")'
       ;;
     nginx)
@@ -119,9 +119,19 @@ production_version() {
   printf '%s' "$content" | parse_production_metadata "$component"
 }
 
+valid_production_version() {
+  local component=$1 version=$2
+  if [[ "$component" == mysql ]]; then
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+  else
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+  fi
+}
+
 apt_repository_spec() {
-  local component=$1 version=$2 distro=$3 codename=$4 architecture=$5
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$codename" =~ ^[a-z][a-z0-9]*$ && "$architecture" =~ ^[a-z0-9]+$ ]] || return 1
+  local component=$1 version=$2 distro=$3 codename=$4 architecture=$5 series
+  valid_production_version "$component" "$version" || return 1
+  [[ "$codename" =~ ^[a-z][a-z0-9]*$ && "$architecture" =~ ^[a-z0-9]+$ ]] || return 1
   [[ "$distro" == ubuntu || "$distro" == debian ]] || return 1
   case "$component" in
     node)
@@ -133,7 +143,9 @@ apt_repository_spec() {
     mysql)
       APT_VENDOR_URL="https://repo.mysql.com/apt/$distro"
       APT_VENDOR_SUITE=$codename
-      APT_VENDOR_COMPONENT="mysql-${version%.*}-lts"
+      series=${version#*.}
+      series="${version%%.*}.${series%%.*}"
+      APT_VENDOR_COMPONENT="mysql-$series-lts"
       APT_VENDOR_KEY=https://repo.mysql.com/RPM-GPG-KEY-mysql-2025
       ;;
     nginx)
@@ -204,19 +216,22 @@ matching_package_version() {
 }
 
 install_production_package() {
-  local component=$1 package=$2 version candidate listing upstream formula
+  local component=$1 package=$2 version candidate listing upstream formula series
   if ((DRY_RUN)); then
     info "Would verify and install the latest $component LTS/stable patch, configuring its signed vendor repository on Debian/Ubuntu if needed."
     return
   fi
   version=$(production_version "$component") || die "Could not verify $component release; installation stopped."
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Invalid release metadata."
+  valid_production_version "$component" "$version" || die "Invalid release metadata."
   PRODUCTION_VERSION=$version
   info "Selected $component $version (latest LTS/stable patch)."
   if [[ "$PKG" == brew ]]; then
     formula=$package
     [[ "$component" == node ]] && formula="node@${version%%.*}"
-    [[ "$component" == mysql ]] && formula="mysql@${version%.*}"
+    if [[ "$component" == mysql ]]; then
+      series=${version#*.}
+      formula="mysql@${version%%.*}.${series%%.*}"
+    fi
     listing=$(brew info --json=v2 "$formula") || die "Homebrew has no $formula formula."
     candidate=$(printf '%s' "$listing" | jq -er '.formulae[0].versions.stable') || die "Cannot read Homebrew version."
     [[ "$candidate" == "$version" ]] || die "Homebrew offers $candidate; policy requires $version. Update Homebrew and retry."
